@@ -1,0 +1,9 @@
+{
+  "name": "markdown-browser",
+  "version": "1.0.0",
+  "description": "Local Markdown and Mermaid viewer server",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  }
+}
