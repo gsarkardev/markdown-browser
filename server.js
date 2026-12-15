@@ -430,7 +430,7 @@ const HTML_TEMPLATE = `<!DOCTYPE html>
         if (cleanHref.endsWith('.md') || cleanHref.endsWith('.markdown')) {
           const fileDir = currentFile.includes('/') ? currentFile.substring(0, currentFile.lastIndexOf('/')) : '';
           const resolved = fileDir ? (fileDir + '/' + cleanHref).replace(/\\/\\.\\//g, '/') : cleanHref;
-          href = '#' + encodeURIComponent(resolved) + (anchor ? '#' + anchor : '');
+          href = buildHash(resolved, anchor ? safeDecode(anchor) : '');
         }
       }
 
@@ -458,9 +458,9 @@ const HTML_TEMPLATE = `<!DOCTYPE html>
         document.getElementById('root-dir').textContent = config.rootDir;
         filterFiles();
 
-        const hashFile = decodeURIComponent(location.hash.slice(1));
-        if (hashFile && allFiles.includes(hashFile)) {
-          loadFile(hashFile);
+        const route = parseHash();
+        if (route.file && allFiles.includes(route.file)) {
+          loadFile(route.file, route.anchor);
         } else if (allFiles.length > 0) {
           loadFile(allFiles[0]);
         } else {
@@ -483,7 +483,7 @@ const HTML_TEMPLATE = `<!DOCTYPE html>
         const a = document.createElement('a');
         a.className = 'file-item' + (file === currentFile ? ' active' : '');
         a.textContent = file;
-        a.href = '#' + encodeURIComponent(file);
+        a.href = buildHash(file);
         a.onclick = (e) => {
           e.preventDefault();
           loadFile(file);
@@ -492,9 +492,49 @@ const HTML_TEMPLATE = `<!DOCTYPE html>
       });
     }
 
-    async function loadFile(filePath) {
+    function safeDecode(s) {
+      try { return decodeURIComponent(s); } catch (e) { return s; }
+    }
+
+    // Route format: #/<encoded-file>[?anchor=<encoded-heading-id>]
+    function buildHash(file, anchor) {
+      return '#/' + encodeURIComponent(file) + (anchor ? '?anchor=' + encodeURIComponent(anchor) : '');
+    }
+
+    function parseHash() {
+      const h = location.hash.slice(1);
+      if (!h.startsWith('/')) return { file: '', anchor: '' };
+      const qIdx = h.indexOf('?');
+      const filePart = qIdx === -1 ? h.slice(1) : h.slice(1, qIdx);
+      const query = qIdx === -1 ? '' : h.slice(qIdx + 1);
+      return { file: safeDecode(filePart), anchor: new URLSearchParams(query).get('anchor') || '' };
+    }
+
+    function scrollToAnchor(anchor) {
+      if (!anchor) return false;
+      const headings = Array.from(document.querySelectorAll('#markdown-viewer [id]'));
+      const lower = anchor.toLowerCase();
+      const target = headings.find(el => el.id === anchor) || headings.find(el => el.id.toLowerCase() === lower);
+      if (!target) return false;
+      target.scrollIntoView({ behavior: 'smooth' });
+      return true;
+    }
+
+    document.getElementById('markdown-viewer').addEventListener('click', (e) => {
+      const a = e.target.closest && e.target.closest('a[href^="#"]');
+      if (!a) return;
+      const href = a.getAttribute('href');
+      if (href.startsWith('#/')) return;
+      e.preventDefault();
+      const anchor = safeDecode(href.slice(1));
+      if (scrollToAnchor(anchor)) {
+        history.replaceState(null, '', buildHash(currentFile, anchor));
+      }
+    });
+
+    async function loadFile(filePath, anchor) {
       currentFile = filePath;
-      location.hash = encodeURIComponent(filePath);
+      location.hash = buildHash(filePath, anchor);
       document.getElementById('active-file-title').textContent = filePath;
 
       // Update sidebar active selection
@@ -520,6 +560,8 @@ const HTML_TEMPLATE = `<!DOCTYPE html>
         if (mermaidNodes.length > 0) {
           await mermaid.run({ nodes: mermaidNodes });
         }
+
+        if (anchor) scrollToAnchor(anchor);
       } catch (err) {
         viewer.innerHTML = '<div style="color:red">Error loading file: ' + err.message + '</div>';
         document.getElementById('toc-list').innerHTML = '<div class="toc-empty">No TOC available</div>';
@@ -541,9 +583,9 @@ const HTML_TEMPLATE = `<!DOCTYPE html>
       headings.forEach((heading, idx) => {
         const text = heading.textContent.trim();
         let slug = text.toLowerCase()
-          .replace(/[^\w\s-]/g, '')
+          .replace(/[^\\p{L}\\p{N} _-]/gu, '')
           .trim()
-          .replace(/\s+/g, '-');
+          .replace(/ /g, '-');
         if (!slug) slug = 'heading-' + idx;
         if (slugCounts[slug]) {
           slugCounts[slug]++;
@@ -666,10 +708,10 @@ const HTML_TEMPLATE = `<!DOCTYPE html>
     });
 
     window.addEventListener('hashchange', () => {
-      const target = decodeURIComponent(location.hash.slice(1));
-      if (target && target !== currentFile && allFiles.includes(target)) {
-        loadFile(target);
-      }
+      const { file, anchor } = parseHash();
+      if (!file || !allFiles.includes(file)) return;
+      if (file !== currentFile) loadFile(file, anchor);
+      else if (anchor) scrollToAnchor(anchor);
     });
 
     try {
