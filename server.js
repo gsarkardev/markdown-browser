@@ -1,7 +1,6 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
-const url = require('url');
 const { exec } = require('child_process');
 
 // Default target directory is the parent directory (or pass via CLI: node server.js "C:\path")
@@ -689,7 +688,7 @@ const HTML_TEMPLATE = `<!DOCTYPE html>
 `;
 
 const server = http.createServer((req, res) => {
-  const parsedUrl = url.parse(req.url, true);
+  const parsedUrl = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   const pathname = decodeURIComponent(parsedUrl.pathname);
 
   // API: Get current config (root directory)
